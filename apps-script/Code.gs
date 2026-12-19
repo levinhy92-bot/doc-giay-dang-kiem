@@ -89,7 +89,7 @@ function testOcr() {
   var id = String(TEST_ID).trim();
   var m = id.match(/\/d\/([\w-]{20,})/) || id.match(/[?&]id=([\w-]{20,})/);
   if (m) id = m[1]; // dán cả link Drive cũng được
-  if (!/^[\w-]{20,}$/.test(id)) {
+  if (id === "DAN_ID_FILE_DRIVE_VAO_DAY" || !/^[\w-]{20,}$/.test(id)) {
     throw new Error("Chưa dán ID file vào TEST_ID (dòng var TEST_ID = ...). Có thể dán cả link Google Drive của giấy đăng kiểm.");
   }
   var text = ocrText_(id);
