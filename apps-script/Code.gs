@@ -52,8 +52,8 @@ function ocrText_(id) {
  * nên không cho đọc các file riêng tư trong Drive của người triển khai.
  */
 function getPublicBlob_(id) {
-  var file = null;
-  try { file = DriveApp.getFileById(id); } catch (ignore) {}
+  var file = null, driveErr = "";
+  try { file = DriveApp.getFileById(id); } catch (err) { driveErr = String((err && err.message) || err); }
   if (file) {
     var access = file.getSharingAccess();
     if (access !== DriveApp.Access.ANYONE_WITH_LINK && access !== DriveApp.Access.ANYONE) {
@@ -67,7 +67,11 @@ function getPublicBlob_(id) {
     followRedirects: true
   });
   if (res.getResponseCode() !== 200) {
-    throw new Error("Không tải được file (HTTP " + res.getResponseCode() + "). Kiểm tra link và quyền chia sẻ.");
+    throw new Error(
+      "Không mở được file ID " + id + " (HTTP " + res.getResponseCode() + "). " +
+      "Kiểm tra: ID đúng chưa (phần giữa /d/ và /view), file có chia sẻ 'Bất kỳ ai có đường liên kết' không. " +
+      (driveErr ? "Chi tiết Drive: " + driveErr : "")
+    );
   }
   return res.getBlob();
 }
@@ -82,6 +86,12 @@ function json_(obj) {
  */
 var TEST_ID = "DAN_ID_FILE_DRIVE_VAO_DAY";
 function testOcr() {
-  var text = ocrText_(TEST_ID);
+  var id = String(TEST_ID).trim();
+  var m = id.match(/\/d\/([\w-]{20,})/) || id.match(/[?&]id=([\w-]{20,})/);
+  if (m) id = m[1]; // dán cả link Drive cũng được
+  if (!/^[\w-]{20,}$/.test(id)) {
+    throw new Error("Chưa dán ID file vào TEST_ID (dòng var TEST_ID = ...). Có thể dán cả link Google Drive của giấy đăng kiểm.");
+  }
+  var text = ocrText_(id);
   Logger.log(text.slice(0, 1500));
 }
