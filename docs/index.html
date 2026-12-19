@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cập nhật thông tin xe – Đọc giấy đăng kiểm</title>
+<link rel="icon" href="logo.jpg">
+<style>
+:root{--accent:#1f6f43;--accent-soft:#e6f2ea;--line:#e2e6ea;--muted:#5f6670;--red:#c62828;--red-soft:#fde4e1;--grn-soft:#e3f1e5;--yel-soft:#fff4cc}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:#fff;color:#000}
+header{display:flex;align-items:center;gap:12px;padding:10px 20px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+header img{height:52px;border-radius:6px}
+header .t{font-weight:700;font-size:1.15em;color:var(--accent)} header .s{font-size:.85em;color:var(--muted)}
+header .sp{flex:1}
+.btn{border:1px solid var(--accent);background:var(--accent);color:#fff;padding:8px 14px;border-radius:8px;cursor:pointer;font-size:.95em;font-weight:600}
+.btn.o{background:#fff;color:var(--accent)} .btn:disabled{opacity:.45;cursor:not-allowed}
+main{max-width:1500px;margin:0 auto;padding:18px 20px 60px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.drop{border:2px dashed var(--accent);border-radius:12px;padding:26px;text-align:center;cursor:pointer;background:var(--accent-soft)}
+.drop b{color:var(--accent)} .drop.hl{filter:brightness(.95)}
+.muted{color:var(--muted);font-size:.85em}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row input{flex:1;min-width:260px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:1em}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi .v{font-size:1.6em;font-weight:700;color:var(--accent)} .kpi .l{color:var(--muted);font-size:.85em}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.tw{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;font-size:.9em;min-width:100%}
+th,td{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left}
+th{background:#f2f2f2;position:sticky;top:0;z-index:1;min-width:110px}
+th:first-child,td:first-child{position:sticky;left:0;background:#fff;z-index:2;min-width:150px}
+th:first-child{background:#f2f2f2;z-index:3}
+td a{color:#0563c1}
+td.diff{background:var(--red-soft)} td.ok{background:var(--grn-soft)}
+.st{font-size:.85em;white-space:nowrap} .st.err{color:var(--red)} .st.done{color:var(--accent)} .st.run{color:#9a6b00}
+.hide{display:none}
+.warn{background:var(--yel-soft);border:1px solid #e6cf73;border-radius:10px;padding:10px 14px;margin-bottom:16px}
+</style>
+</head>
+<body>
+<header>
+  <img src="logo.jpg" alt="Thợ Điện máy XANH">
+  <div><div class="t">Cập nhật thông tin xe</div><div class="s">Import Excel → đọc giấy đăng kiểm (Google OCR) → xuất Excel</div></div>
+  <div class="sp"></div>
+  <button class="btn o" id="btnRun" disabled>▶ Đọc giấy đăng kiểm</button>
+  <button class="btn" id="btnExport" disabled>⬇ Xuất Excel kết quả</button>
+</header>
+
+<main>
+  <div class="card">
+    <div class="row">
+      <b>URL Apps Script</b>
+      <input id="gasUrl" placeholder="https://script.google.com/macros/s/…/exec">
+      <button class="btn o" id="btnSaveUrl">Lưu</button>
+    </div>
+    <div class="muted" style="margin-top:6px">Web App Google Apps Script dùng OCR của Google Drive để đọc file PDF/ảnh giấy đăng kiểm. Xem hướng dẫn cài đặt trong README của repo.</div>
+  </div>
+
+  <div class="card">
+    <div class="drop" id="drop">
+      <div style="font-size:30px">📂</div>
+      <div><b>Kéo thả file Excel import vào đây</b> hoặc bấm để chọn file (.xlsx / .xls)</div>
+      <div class="muted" id="fileInfo">Cột A: HÌNH ẢNH GIẤY ĐĂNG KIỂM (link Google Drive, hoặc tên file có gắn link) · Kết quả điền vào cột B → S</div>
+      <input type="file" id="file" accept=".xlsx,.xls,.xlsm,.csv" hidden>
+    </div>
+  </div>
+
+  <div id="warns"></div>
+
+  <div id="out" class="hide">
+    <div class="kpis">
+      <div class="kpi"><div class="v" id="kTotal">0</div><div class="l">Tổng số xe</div></div>
+      <div class="kpi"><div class="v" id="kDone">0</div><div class="l">Đã đọc xong</div></div>
+      <div class="kpi"><div class="v" id="kErr">0</div><div class="l">Lỗi</div></div>
+      <div class="kpi"><div class="v" id="kDiff">0</div><div class="l">Ô khác dữ liệu cũ</div></div>
+    </div>
+    <div class="card">
+      <div class="muted">Ô <span style="background:var(--red-soft);padding:0 4px">đỏ</span>: kết quả đọc được khác giá trị đã có sẵn trong file import (rê chuột để xem giá trị cũ). Ô <span style="background:var(--grn-soft);padding:0 4px">xanh</span>: khớp giá trị cũ.</div>
+      <div class="bar"><i id="prog"></i></div>
+      <div class="tw" style="margin-top:12px"><table id="tbl"></table></div>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script src="parser.js"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  const P = window.DangKiemParser;
+  const FIELDS = P.FIELDS;
+  const $ = s => document.querySelector(s);
+  const esc = v => (v == null ? "" : String(v)).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const store = { get(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+  const norm = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim().toLowerCase().replace(/\s*\(\s*/g, " (").replace(/\s*\/\s*/g, "/");
+
+  let rows = [];        // {name, link, id, old:{key:val}, res:{key:val}, status, note}
+  let srcName = "";
+
+  // ---------- URL Apps Script
+  $("#gasUrl").value = store.get("gasUrl", window.GAS_URL || "");
+  $("#btnSaveUrl").onclick = () => { store.set("gasUrl", $("#gasUrl").value.trim()); toast("Đã lưu URL Apps Script."); refreshButtons(); };
+  $("#gasUrl").oninput = refreshButtons;
+
+  function toast(msg, bad) {
+    $("#warns").innerHTML = `<div class="warn" style="${bad ? "background:var(--red-soft);border-color:#e7a19a" : ""}">${esc(msg)}</div>`;
+  }
+
+  // ---------- Đọc file import
+  const drop = $("#drop"), fi = $("#file");
+  drop.onclick = () => fi.click();
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("hl"); };
+  drop.ondragleave = () => drop.classList.remove("hl");
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("hl"); if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]); };
+  fi.onchange = () => fi.files[0] && load(fi.files[0]);
+
+  async function load(file) {
+    srcName = file.name;
+    const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
+    rows = [];
+    for (let r = range.s.r; r <= range.e.r; r++) {
+      const a = ws[XLSX.utils.encode_cell({ r, c: 0 })];
+      if (!a) continue;
+      const text = String(a.w != null ? a.w : a.v != null ? a.v : "").trim();
+      const link = (a.l && a.l.Target) || (text.match(/https?:\/\/\S+/) || [""])[0];
+      if (!link) continue; // dòng tiêu đề / dòng trống
+      const old = {};
+      FIELDS.forEach(([k], i) => {
+        const c = ws[XLSX.utils.encode_cell({ r, c: i + 1 })];
+        old[k] = c ? String(c.w != null ? c.w : c.v).trim() : "";
+      });
+      rows.push({ name: text || link, link, id: P.driveId(link), old, res: null, status: "Chờ", note: "" });
+    }
+    $("#fileInfo").textContent = `${file.name} — ${rows.length} dòng có link (sheet "${wb.SheetNames[0]}")`;
+    if (!rows.length) toast("Không thấy link nào ở cột A. Ô cột A phải chứa link, hoặc tên file có gắn hyperlink.", true);
+    else $("#warns").innerHTML = "";
+    $("#out").classList.remove("hide");
+    render(); refreshButtons();
+  }
+
+  // ---------- Gọi Apps Script
+  async function ocr(id) {
+    const url = $("#gasUrl").value.trim();
+    const res = await fetch(url + (url.includes("?") ? "&" : "?") + "id=" + encodeURIComponent(id), { redirect: "follow" });
+    if (!res.ok) throw new Error("Apps Script trả HTTP " + res.status);
+    let data;
+    try { data = await res.json(); } catch (e) { throw new Error("Apps Script không trả JSON — kiểm tra quyền truy cập Web App là 'Bất kỳ ai'."); }
+    if (!data.ok) throw new Error(data.error || "Lỗi không rõ");
+    return data.text;
+  }
+
+  async function runAll() {
+    if (!$("#gasUrl").value.trim()) { toast("Chưa nhập URL Apps Script.", true); return; }
+    store.set("gasUrl", $("#gasUrl").value.trim());
+    $("#btnRun").disabled = true; $("#btnExport").disabled = true;
+    const queue = rows.filter(r => r.status !== "Xong");
+    let i = 0;
+    async function worker() {
+      while (i < queue.length) {
+        const row = queue[i++];
+        row.status = "Đang đọc…"; row.note = ""; render();
+        try {
+          if (!row.id) throw new Error("Link không phải Google Drive");
+          const text = await ocr(row.id);
+          row.res = P.parse(text);
+          const miss = FIELDS.filter(([k]) => !row.res[k]).length;
+          row.status = "Xong";
+          if (miss >= 10) row.note = "Đọc được ít trường — có thể không phải giấy đăng kiểm hoặc ảnh mờ";
+        } catch (e) {
+          row.status = "Lỗi"; row.note = e.message || String(e);
+        }
+        render();
+      }
+    }
+    await Promise.all([worker(), worker(), worker()]); // 3 file song song
+    refreshButtons();
+    const err = rows.filter(r => r.status === "Lỗi").length;
+    if (err) toast(`Xong. ${err} dòng lỗi — xem cột Ghi chú. Bấm "Đọc giấy đăng kiểm" lần nữa để chạy lại các dòng lỗi.`, true);
+    else toast("Đã đọc xong tất cả. Bấm 'Xuất Excel kết quả' để tải file.");
+  }
+  $("#btnRun").onclick = runAll;
+
+  function refreshButtons() {
+    $("#btnRun").disabled = !rows.length || !$("#gasUrl").value.trim();
+    $("#btnExport").disabled = !rows.some(r => r.res);
+  }
+
+  // ---------- Bảng
+  function render() {
+    let diff = 0;
+    const head = `<tr><th>HÌNH ẢNH GIẤY ĐĂNG KIỂM</th>${FIELDS.map(([, l]) => `<th>${esc(l)}</th>`).join("")}<th>Trạng thái</th><th>Ghi chú</th></tr>`;
+    const body = rows.map(r => {
+      const cells = FIELDS.map(([k]) => {
+        const v = r.res ? r.res[k] : r.old[k];
+        let cls = "";
+        if (r.res && r.old[k]) {
+          if (norm(r.old[k]) === norm(r.res[k])) cls = "ok"; else { cls = "diff"; diff++; }
+        }
+        const tip = cls === "diff" ? ` title="Giá trị cũ: ${esc(r.old[k])}"` : "";
+        return `<td class="${cls}"${tip}>${esc(v)}</td>`;
+      }).join("");
+      const sc = r.status === "Lỗi" ? "err" : r.status === "Xong" ? "done" : r.status.startsWith("Đang") ? "run" : "";
+      return `<tr><td><a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.name)}</a></td>${cells}<td class="st ${sc}">${esc(r.status)}</td><td>${esc(r.note)}</td></tr>`;
+    }).join("");
+    $("#tbl").innerHTML = head + body;
+    const done = rows.filter(r => r.status === "Xong").length, err = rows.filter(r => r.status === "Lỗi").length;
+    $("#kTotal").textContent = rows.length; $("#kDone").textContent = done; $("#kErr").textContent = err; $("#kDiff").textContent = diff;
+    $("#prog").style.width = rows.length ? ((done + err) / rows.length * 100) + "%" : "0";
+  }
+
+  // ---------- Xuất Excel
+  async function exportXlsx() {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("KET QUA", { views: [{ showGridLines: false, state: "frozen", xSplit: 1, ySplit: 4 }] });
+    const black = { color: { argb: "FF000000" } };
+    try {
+      const buf = await (await fetch("logo.jpg")).arrayBuffer();
+      const img = wb.addImage({ buffer: buf, extension: "jpeg" });
+      ws.addImage(img, { tl: { col: 0, row: 0 }, ext: { width: 84, height: 56 } }); // tỉ lệ 3:2 như logo gốc
+    } catch (e) { /* không có logo thì bỏ qua */ }
+    ws.getRow(1).height = 24; ws.getRow(2).height = 24;
+    ws.getCell("C1").value = "CẬP NHẬT THÔNG TIN XE"; ws.getCell("C1").font = { bold: true, size: 16, ...black };
+    ws.getCell("C2").value = `Nguồn: ${srcName} — ${rows.length} xe — xuất lúc ${new Date().toLocaleString("vi-VN")}`;
+    ws.getCell("C2").font = { italic: true, ...black };
+
+    const headers = ["HÌNH ẢNH GIẤY ĐĂNG KIỂM", ...FIELDS.map(([, l]) => l), "Ghi chú"];
+    const thin = { style: "thin", color: { argb: "FF808080" } };
+    const border = { top: thin, left: thin, bottom: thin, right: thin };
+    const hr = ws.getRow(4);
+    headers.forEach((h, i) => {
+      const c = hr.getCell(i + 1);
+      c.value = h; c.font = { bold: true, ...black }; c.border = border;
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
+      c.alignment = { wrapText: true, vertical: "middle", horizontal: "center" };
+    });
+    hr.height = 60;
+    rows.forEach((r, idx) => {
+      const row = ws.getRow(5 + idx);
+      const vals = [null, ...FIELDS.map(([k]) => (r.res ? r.res[k] : r.old[k]) || ""), r.status === "Lỗi" ? "LỖI: " + r.note : r.note];
+      vals.forEach((v, i) => {
+        const c = row.getCell(i + 1);
+        if (i === 0) { c.value = { text: r.name, hyperlink: r.link }; c.font = { color: { argb: "FF0563C1" }, underline: true }; }
+        else { c.value = v; c.font = black; }
+        c.border = border; c.alignment = { wrapText: true, vertical: "top" };
+      });
+    });
+    ws.getColumn(1).width = 27;
+    for (let i = 2; i <= FIELDS.length + 1; i++) ws.getColumn(i).width = 20;
+    ws.getColumn(FIELDS.length + 2).width = 32;
+
+    const blob = new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "KET QUA - " + srcName.replace(/\.(xlsx|xls|xlsm|csv)$/i, "") + ".xlsx";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  $("#btnExport").onclick = exportXlsx;
+})();
+</script>
+</body>
+</html>
